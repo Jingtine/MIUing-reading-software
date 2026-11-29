@@ -11,7 +11,8 @@ import org.w3c.dom.*;
 
 public final class PublicationParser {
     public static final int TXT_LAYOUT_LEGACY = 1;
-    public static final int TXT_LAYOUT_CURRENT = 2;
+    public static final int TXT_LAYOUT_CURRENT = 3;
+    private static final int TXT_CHUNK_SIZE = 24000;
     public static String readMarkup(Path path) throws IOException {
         byte[] bytes=Files.readAllBytes(path);
         Charset charset=StandardCharsets.UTF_8;
@@ -35,7 +36,7 @@ public final class PublicationParser {
         String name=source.getFileName().toString();
         String title=name.replaceFirst("(?i)\\.[^.]+$", "");
         if(name.toLowerCase(Locale.ROOT).endsWith(".txt")) {
-            if(txtLayoutVersion != TXT_LAYOUT_LEGACY && txtLayoutVersion != TXT_LAYOUT_CURRENT)
+            if(txtLayoutVersion < TXT_LAYOUT_LEGACY || txtLayoutVersion > TXT_LAYOUT_CURRENT)
                 throw new IOException("不支持此 TXT 分章版本");
             return text(source,output,title,txtLayoutVersion);
         }
@@ -150,16 +151,29 @@ public final class PublicationParser {
         else try { text=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString(); }
         catch(CharacterCodingException e) { text=new String(bytes,Charset.forName("GB18030")); }
         text=text.replace("\ufeff","").replace("\r\n","\n");
-        if(layoutVersion == TXT_LAYOUT_CURRENT) text=text.replace('\r','\n');
+        if(layoutVersion >= 2) text=text.replace('\r','\n');
         List<Publication.Chapter> chapters=new ArrayList<>();
         StringBuilder chunk=new StringBuilder(); String heading=title;
         for(String line:text.split("\n",-1)) {
-            boolean isHeading=line.trim().matches("(?i)(第.{1,20}[章节卷回部].*|chapter\\s+\\w+.*)");
-            if((isHeading || chunk.length()>24000) && chunk.length()>0) {
+            boolean longLine = layoutVersion >= 3 && line.length() > TXT_CHUNK_SIZE;
+            boolean isHeading=!longLine && line.trim().matches("(?i)(第.{1,20}[章节卷回部].*|chapter\\s+\\w+.*)");
+            if((isHeading || chunk.length()>TXT_CHUNK_SIZE) && chunk.length()>0) {
                 writeTextChapter(output,chapters,heading,chunk.toString()); chunk.setLength(0);
                 heading=isHeading?line.trim():title+" · "+(chapters.size()+1);
             } else if(isHeading) heading=line.trim();
-            chunk.append(line).append('\n');
+            int start = 0;
+            if (longLine) {
+                while (line.length() - start > TXT_CHUNK_SIZE - chunk.length()) {
+                    int end = start + TXT_CHUNK_SIZE - chunk.length();
+                    if (end > start && Character.isHighSurrogate(line.charAt(end - 1))) end--;
+                    chunk.append(line, start, end);
+                    writeTextChapter(output, chapters, heading, chunk.toString());
+                    chunk.setLength(0);
+                    heading = title + " · " + (chapters.size() + 1);
+                    start = end;
+                }
+            }
+            chunk.append(line, start, line.length()).append('\n');
         }
         if(chunk.length()>0 || chapters.isEmpty()) writeTextChapter(output,chapters,heading,chunk.toString());
         return new Publication(title,"未知作者","TXT",chapters,null);

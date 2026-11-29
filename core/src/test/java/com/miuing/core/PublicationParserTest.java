@@ -120,6 +120,22 @@ public final class PublicationParserTest {
                     });
                 }
             }
+            test("Unbroken TXT is lossless at chunk and supplementary character boundaries", () -> {
+                Path source = root.resolve("long.txt");
+                String line = "字".repeat(23999) + "𠮷" + "<&>".repeat(12000);
+                Files.writeString(source, line + "\r第二章\r尾声");
+                Publication old = PublicationParser.open(source, root.resolve("old-long"), 2);
+                check(old.chapters.size() == 2, "Saved version 2 boundaries changed");
+                Publication book = PublicationParser.open(source, root.resolve("new-long"));
+                check(book.chapters.size() == 4, "Oversized paragraph not split correctly");
+                StringBuilder restored = new StringBuilder();
+                for (Publication.Chapter chapter : book.chapters) {
+                    String html = Files.readString(chapter.path);
+                    restored.append(html.substring(html.indexOf("pre-wrap'>") + 10, html.indexOf("</div>"))
+                            .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"));
+                }
+                check(restored.toString().equals(line + "\n第二章\n尾声\n"), "Split changed the text");
+            });
             test("Mixed TXT line endings retain chapter boundaries", () -> {
                 Path source = root.resolve("mixed-lines.txt");
                 Files.writeString(source, "第一章 开始\r正文\r\n\r第二章 结束\n尾声");
