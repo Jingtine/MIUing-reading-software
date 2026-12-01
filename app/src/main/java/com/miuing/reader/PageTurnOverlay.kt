@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
 import kotlin.math.*
 
@@ -21,6 +22,7 @@ class PageTurnOverlay(context:Context):View(context) {
     private var paper=Color.WHITE
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val target=RectF()
+    private val slideEaseOut = DecelerateInterpolator()
     private val foldPath=Path()
     private val shaderMatrix=Matrix()
     // Normalized shaders are repositioned with a matrix, not rebuilt per frame.
@@ -49,6 +51,7 @@ class PageTurnOverlay(context:Context):View(context) {
         if(!ValueAnimator.areAnimatorsEnabled() || abs(end-fraction)<.001f) {fraction=end;invalidate();finished();return}
         animation=ValueAnimator.ofFloat(fraction,end).apply {
             duration=(320*abs(end-fraction)).toLong().coerceAtLeast(90)
+            if (style == "slide") interpolator = slideEaseOut
             addUpdateListener {fraction=it.animatedValue as Float;invalidate()}
             addListener(object:AnimatorListenerAdapter() {override fun onAnimationEnd(animation:Animator) {finished()}})
             start()
@@ -77,6 +80,7 @@ class PageTurnOverlay(context:Context):View(context) {
         }
         animation=ValueAnimator.ofFloat(0f,1f).apply {
             duration=when(style) {"fade"->180L;"slide"->300L;else->420L}
+            if (style == "slide") interpolator = slideEaseOut
             addUpdateListener {fraction=it.animatedValue as Float;invalidate()}
             addListener(object:AnimatorListenerAdapter() {override fun onAnimationEnd(animation:Animator) {clear()}})
             start()
