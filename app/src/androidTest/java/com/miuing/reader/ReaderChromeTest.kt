@@ -176,11 +176,11 @@ class ReaderChromeTest {
         } finally { bitmap.recycle() }
     }
 
-    private fun reader(beforeOpen: (ActivityScenario<MainActivity>) -> Unit = {}, block: (ActivityScenario<MainActivity>, LibraryStore, Book) -> Unit) = runBlocking {
+    private fun reader(beforeOpen: (ActivityScenario<MainActivity>) -> Unit = {}, chineseSample: Boolean = false, block: (ActivityScenario<MainActivity>, LibraryStore, Book) -> Unit) = runBlocking {
         val context = instrumentation.targetContext
         val preferences = context.getSharedPreferences("reading", 0)
         preferences.edit().clear().commit()
-        val title = "阅读控件-${UUID.randomUUID().toString().take(8)}"
+        val title = if (chineseSample) "河岸手记" else "阅读控件-${UUID.randomUUID().toString().take(8)}"
         val file = File(context.cacheDir, "reader-chrome.epub")
         ZipOutputStream(file.outputStream()).use { zip ->
             val entries = linkedMapOf(
@@ -189,6 +189,14 @@ class ReaderChromeTest {
                 "nav.xhtml" to "<html xmlns:epub='http://www.idpf.org/2007/ops'><body><nav epub:type='toc'><ol><li><a href='a.xhtml'>第一章</a></li><li><a href='b.xhtml'>第二章</a></li></ol></nav></body></html>"
             )
             listOf("a", "b").forEachIndexed { chapter, name ->
+                if (chineseSample) {
+                    val heading = if (chapter == 0) "第一章　晨渡" else "第二章　归舟"
+                    val passage = "清晨，我走到渡口时，岸边的石阶还湿着。一条木船从桥洞下慢慢划出来。船夫收起竹篙，让船头轻轻靠在石阶上。" +
+                        "隔岸的早点铺刚揭开蒸笼，白汽越过屋檐，一点点散进柳树梢里。"
+                    entries["$name.xhtml"] = "<html lang='zh-CN'><body><h1 id='chapter$chapter'>$heading</h1>" +
+                        "<p>$passage</p>".repeat(18) + "</body></html>"
+                    return@forEachIndexed
+                }
                 entries["$name.xhtml"] = "<html><body><h1 id='chapter$chapter'>Chapter $chapter</h1>" +
                     (0..140).joinToString("") { "<p id='p$it'>第${it}段。A readable needle in the chapter. 阅读控件应该浮在正文上方，显示和隐藏均保持原文位置。${if(it==100) "<span>定位${chapter} [<em>A+B</em>] &amp; 😀 alpha beta Kelvin</span>" else ""}</p>" } + "</body></html>"
             }
@@ -211,6 +219,18 @@ class ReaderChromeTest {
             file.delete()
             preferences.edit().clear().commit()
         }
+    }
+
+    @Test fun chineseReadingMenuAndContents() = reader(chineseSample = true) { scenario, _, _ ->
+        screenshot(scenario,"cn-reading.png")
+        action("阅读菜单").click()
+        action("主题与设置")
+        screenshot(scenario,"cn-menu.png")
+        action("目录与书签").click()
+        text("第二章")
+        screenshot(scenario,"cn-contents.png")
+        text("第二章").click()
+        await(scenario,"!!document.getElementById('chapter1') && !!window.miuingConfig")
     }
 
     @Test fun statusTextHasReadableContrastInEveryTheme() {

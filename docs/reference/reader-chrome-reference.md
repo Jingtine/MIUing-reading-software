@@ -12,3 +12,14 @@
 - 指南证实目录、搜索和主题等通过阅读菜单进入，但未取得同版本展开菜单截图；展开菜单的尺寸、行距、图标和阴影是 Android 近似实现。
 - 左上返回先前位置已实现；来源暂用真实章节标识，不冒充原图中的全书页码。0.6.6 同时校准菜单图形、次级状态层级和系统衬线回退，见[对照记录](../releases/reader-visual-0.6.6.md)。方向锁定、分享、精确 Apple 字体、整体排版和 iPad 原版尺寸仍需后续核对。
 - 本轮不调整 PDF 的阅读控件组织。原版图片只用于本地对照，不纳入 APK 或 Git；仓库中的运行截图均来自 MIUing。
+
+## 0.7.10 中文正文与目录，2026-12-01
+
+同一篇《河岸手记》在 Android 16 模拟器采用默认排版。手机竖屏显示单栏，平板横屏显示双栏。两个窗口均从阅读菜单进入目录，点第二章后确认阅读器已加载该章正文。
+
+| 窗口 | 正文 | 阅读菜单 | 目录 |
+| --- | --- | --- | --- |
+| 手机竖屏 | [正文](../previews/phone-cn-reading-0.7.10.png) | [菜单](../previews/phone-cn-menu-0.7.10.png) | [目录](../previews/phone-cn-contents-0.7.10.png) |
+| 平板横屏 | [正文](../previews/tablet-cn-reading-0.7.10.png) | [菜单](../previews/tablet-cn-menu-0.7.10.png) | [目录](../previews/tablet-cn-contents-0.7.10.png) |
+
+Apple 手册支持从页面唤出菜单，再进入目录。当前 MIUing 在平板右下打开菜单，目录在底部居中展开。此轮验证覆盖操作顺序。中文行宽、面板尺寸和动效仍缺少同版本 Apple Books 实机画面对照。[iPad 阅读指南](https://support.apple.com/zh-cn/guide/ipad/ipadc8494b6b/27/ipados/27)
