@@ -112,7 +112,9 @@ class LibraryStore(private val context: Context, private val root: File = File(c
                         BookFormatImporter.convert(context,staging,normalized(existing),originalFormat)
                     existing
                 } else {
-                    val dir = File(root, id); created = dir; dir.mkdirs()
+                    val dir = File(root, id)
+                    check(dir.mkdir()) { "无法创建书籍目录，请检查剩余空间或同名书籍目录" }
+                    created = dir
                     val source = File(dir, "source.$format")
                     check(staging.renameTo(source)) { "无法保存导入文件" }
                     if (format == "pdf") {

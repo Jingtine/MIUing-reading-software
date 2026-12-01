@@ -112,6 +112,17 @@ class LibraryBackupTest {
         assertTrue(runCatching {LibraryBackup(b).restore(interrupted)}.exceptionOrNull() is CancellationException)
         assertTrue(b.books.isEmpty());assertTrue(File(root,"b").listFiles().orEmpty().none {it.isDirectory})
     }
+    @Test fun importKeepsAnUnindexedDirectoryIntact() = fixture { root,a,b ->
+        val original = add(root,a)
+        val orphan = File(b.directory, original.id)
+        assertTrue(orphan.mkdir())
+        val previous = File(orphan,"source.txt").apply {writeText("中断后保留的原文件")}
+        val input = Uri.fromFile(File(original.source))
+        assertTrue(runCatching { b.import(input) }.isFailure)
+        assertEquals("中断后保留的原文件",previous.readText())
+        assertTrue(b.books.isEmpty())
+        assertEquals(listOf(original.id), b.directory.list()!!.toList())
+    }
     @Test fun orphanDirectoryIsNeverOverwrittenOrDeleted()=fixture {root,a,b ->
         val book=add(root,a);val orphan=File(root,"b/${book.id}").apply {mkdirs()};val sentinel=File(orphan,"keep").apply {writeText("keep")}
         assertTrue(runCatching {LibraryBackup(b).restore(archive(a).inputStream())}.isFailure)
