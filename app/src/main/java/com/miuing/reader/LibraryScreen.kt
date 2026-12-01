@@ -43,6 +43,15 @@ import java.io.File
     var delete by remember { mutableStateOf<Book?>(null) }
     val messageScope = rememberCoroutineScope()
     var assign by remember { mutableStateOf<Book?>(null) }
+    var collectionError by remember(collectionsDialog, createCollection, assign) { mutableStateOf<String?>(null) }
+    fun saveCollection(action: () -> Unit) {
+        try {
+            action()
+            collectionError = null
+        } catch (error: Exception) {
+            collectionError = "藏书更改未保存：${error.localizedMessage ?: "请重试"}"
+        }
+    }
     var info by remember { mutableStateOf<Book?>(null) }
     val navigate:(String)->Unit = { tab=it; if(it!="书库") filter="全部" }
     val filtered = store.books.filter { b ->
@@ -134,15 +143,21 @@ import java.io.File
     }
     if(collectionsDialog) AlertDialog(onDismissRequest={collectionsDialog=false},title={Text("藏书")},text={
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            collectionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             (listOf("全部","图书","PDF","欲读清单","已读完","已下载")+store.collections).forEach { name ->
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     TextButton(onClick={filter=name;collectionsDialog=false},modifier=Modifier.weight(1f)) { Text(name) }
-                    if(name in store.collections) IconButton(onClick={store.removeCollection(name); if(filter==name) filter="全部"}) { Icon(Icons.Default.DeleteOutline,"删除藏书，保留图书") }
+                    if(name in store.collections) IconButton(onClick={saveCollection { store.removeCollection(name); if(filter==name) filter="全部" }}) { Icon(Icons.Default.DeleteOutline,"删除藏书，保留图书") }
                 }
             }
         }
     },confirmButton={TextButton(onClick={collectionsDialog=false;createCollection=true}) { Text("新建藏书") }},dismissButton={TextButton(onClick={collectionsDialog=false}) { Text("完成") }})
-    if(createCollection) AlertDialog(onDismissRequest={createCollection=false},title={Text("新建藏书")},text={OutlinedTextField(collectionName,{collectionName=it},label={Text("名称")},singleLine=true)},confirmButton={TextButton(onClick={store.addCollection(collectionName);collectionName="";createCollection=false},enabled=collectionName.isNotBlank()) { Text("创建") }},dismissButton={TextButton(onClick={createCollection=false}) { Text("取消") }})
+    if(createCollection) AlertDialog(onDismissRequest={createCollection=false},title={Text("新建藏书")},text={
+        Column {
+            OutlinedTextField(collectionName,{collectionName=it},label={Text("名称")},singleLine=true)
+            collectionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+    },confirmButton={TextButton(onClick={saveCollection { store.addCollection(collectionName);collectionName="";createCollection=false }},enabled=collectionName.isNotBlank()) { Text("创建") }},dismissButton={TextButton(onClick={createCollection=false}) { Text("取消") }})
     selected?.let { b -> AlertDialog(onDismissRequest={selected=null},title={Text(b.title)},text={Column {
         Action("阅读",Icons.AutoMirrored.Filled.MenuBook) { selected=null;onOpen(b) }
         Action(if(b.wantToRead) "从欲读清单移除" else "添加到欲读清单",Icons.Default.BookmarkBorder) { store.update(b.copy(wantToRead=!b.wantToRead));selected=null }
@@ -154,9 +169,10 @@ import java.io.File
     info?.let { b -> AlertDialog(onDismissRequest={info=null},title={Text(b.title)},text={Text("${b.author}\n${b.format}\n文件大小：${File(b.source).length()/1024} KB")},confirmButton={TextButton(onClick={info=null}) { Text("完成") }}) }
     assign?.let { b -> AlertDialog(onDismissRequest={assign=null},title={Text("添加到藏书")},text={Column {
         if(store.collections.isEmpty()) Text("请先创建藏书。")
+        collectionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         store.collections.forEach { name -> Row(verticalAlignment=Alignment.CenterVertically) {
             val current=store.current(b.id)
-            Checkbox(name in current.collections,{checked->store.update(current.copy(collections=if(checked) current.collections+name else current.collections-name))})
+            Checkbox(name in current.collections,{checked->saveCollection { store.update(current.copy(collections=if(checked) current.collections+name else current.collections-name)) }})
             Text(name)
         } }
     }},confirmButton={TextButton(onClick={assign=null}) { Text("完成") }},dismissButton={TextButton(onClick={assign=null;createCollection=true}) { Text("新建藏书") }}) }

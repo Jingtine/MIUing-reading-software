@@ -139,6 +139,25 @@ class LibraryBackupTest {
             File(backup,"block").writeText("Prevent legacy backup rename")
         }
     }
+    @Test fun failedCollectionChangesPreserveMembershipAndAllowRetry() = fixture {root,store,_ ->
+        store.addCollection("随笔")
+        store.addCollection("待读")
+        val book = add(root,store).copy(collections=listOf("随笔","待读"))
+        store.update(book)
+        blockIndexWrite(store)
+        assertTrue(runCatching {store.addCollection("文学")}.isFailure)
+        assertTrue(runCatching {store.removeCollection("随笔")}.isFailure)
+        assertTrue(runCatching {store.update(book.copy(collections=emptyList()))}.isFailure)
+        assertEquals(listOf("随笔","待读"),store.collections.toList())
+        assertEquals(book,store.current(book.id))
+        File(store.directory,"index.json").deleteRecursively()
+        File(store.directory,"index.json.bak").deleteRecursively()
+        store.addCollection("文学")
+        store.removeCollection("随笔")
+        val reopened = LibraryStore(context,store.directory)
+        assertEquals(listOf("待读","文学"),reopened.collections.toList())
+        assertEquals(book.copy(collections=listOf("待读")),reopened.current(book.id))
+    }
     @Test fun failedDeleteKeepsBookInPlaceAndAllowsRetry() = fixture {root,store,_ ->
         val first = add(root,store,"上册")
         val second = add(root,store,"下册")

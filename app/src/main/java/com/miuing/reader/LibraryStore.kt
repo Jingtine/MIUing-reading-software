@@ -170,19 +170,25 @@ class LibraryStore(private val context: Context, private val root: File = File(c
     }
     fun addCollection(name: String) {
         val trimmed = name.trim()
-        if (trimmed.isNotEmpty() && trimmed !in collections) { collections.add(trimmed); persist() }
+        if (trimmed.isEmpty() || trimmed in collections) return
+        persist(savedCollections = collections + trimmed)
+        collections.add(trimmed)
     }
     fun removeCollection(name: String) {
+        if (name !in collections) return
+        val updated = books.map { book ->
+            if (name in book.collections) book.copy(collections = book.collections - name) else book
+        }
+        persist(savedBooks = updated, savedCollections = collections - name)
         collections.remove(name)
-        books.indices.forEach { i -> books[i] = books[i].copy(collections = books[i].collections - name) }
-        persist()
+        updated.forEachIndexed { i, book -> if (book !== books[i]) books[i] = book }
     }
-    private fun persist() {
+    private fun persist(savedBooks: List<Book> = books, savedCollections: List<String> = collections) {
         check(loadError == null) { loadError!! }
         val file = android.util.AtomicFile(index)
         val out = file.startWrite()
         try {
-            val data = JSONObject().put("collections", JSONArray(collections)).put("books", JSONArray(books.map(BookJson::encode))).toString().toByteArray()
+            val data = JSONObject().put("collections", JSONArray(savedCollections)).put("books", JSONArray(savedBooks.map(BookJson::encode))).toString().toByteArray()
             out.write(data)
             file.finishWrite(out)
             // AtomicFile can log a failed rename without throwing; do not publish memory-only records.
