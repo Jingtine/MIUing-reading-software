@@ -1,6 +1,13 @@
 package com.miuing.reader
 
 import android.net.Uri
+import androidx.activity.compose.setContent
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.test.core.app.ActivityScenario
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CancellationException
@@ -137,6 +144,28 @@ class LibraryBackupTest {
             val backup = File(store.directory,"index.json.bak")
             assertTrue(backup.mkdir())
             File(backup,"block").writeText("Prevent legacy backup rename")
+        }
+    }
+    @Test fun shelfFlagsCanBeRetriedInTheSameDialog() = fixture { root,store,_ ->
+        val book = add(root,store)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent { LibraryScreen(store,false,remember { SnackbarHostState() },{},{}) }
+            }
+            for (label in listOf("添加到欲读清单","标记为已读完")) {
+                val before = store.current(book.id)
+                device.wait(Until.findObject(By.desc("图书选项")),5000)!!.click()
+                blockIndexWrite(store)
+                device.wait(Until.findObject(By.text(label)),5000)!!.click()
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("书库更改未保存")),5000))
+                assertEquals(before,store.current(book.id))
+                File(store.directory,"index.json").deleteRecursively()
+                File(store.directory,"index.json.bak").deleteRecursively()
+                device.findObject(By.text(label)).click()
+                assertTrue(device.wait(Until.gone(By.text(label)),5000))
+            }
+            assertEquals(book.copy(wantToRead=true,finished=true),LibraryStore(context,store.directory).current(book.id))
         }
     }
     @Test fun failedCollectionChangesPreserveMembershipAndAllowRetry() = fixture {root,store,_ ->
