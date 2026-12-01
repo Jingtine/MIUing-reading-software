@@ -146,6 +146,42 @@ class LibraryBackupTest {
             File(backup,"block").writeText("Prevent legacy backup rename")
         }
     }
+    @Test fun readerCanRetryBookmarkAndEditedNoteAfterWriteFailure() = fixture { root,store,_ ->
+        val book = add(root,store).copy(notes=listOf(Note(0,"正文","原笔记")))
+        store.update(book)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun click(label:String) = device.wait(Until.findObject(By.text(label)),5000)!!.click()
+        fun allowWrites() {
+            File(store.directory,"index.json").deleteRecursively()
+            File(store.directory,"index.json.bak").deleteRecursively()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent { ReaderScreen(book,store,{_,_->},false,{}) } }
+            device.readerAction("添加书签")
+            blockIndexWrite(store)
+            device.readerAction("添加书签").click()
+            assertNotNull(device.wait(Until.findObject(By.textStartsWith("书签未保存")),5000))
+            assertTrue(store.current(book.id).marks.isEmpty())
+            click("知道了")
+            allowWrites()
+            device.readerAction("添加书签").click()
+            device.readerAction("高亮标记和笔记").click()
+            click("编辑")
+            device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)!!.text = "keep draft"
+            blockIndexWrite(store)
+            click("完成")
+            assertNotNull(device.wait(Until.findObject(By.textStartsWith("笔记未保存")),5000))
+            assertEquals("原笔记",store.current(book.id).notes.single().note)
+            click("知道了")
+            assertEquals("keep draft",device.findObject(By.clazz("android.widget.EditText")).text)
+            allowWrites()
+            click("完成")
+            assertTrue(device.wait(Until.gone(By.clazz("android.widget.EditText")),5000))
+            val reopened = LibraryStore(context,store.directory).current(book.id)
+            assertEquals(1,reopened.marks.size)
+            assertEquals("keep draft",reopened.notes.single().note)
+        }
+    }
     @Test fun shelfFlagsCanBeRetriedInTheSameDialog() = fixture { root,store,_ ->
         val book = add(root,store)
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())

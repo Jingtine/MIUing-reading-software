@@ -180,11 +180,28 @@ import kotlin.math.roundToInt
     LaunchedEffect(themeIndex,fontSize,scrolling) { preferences.edit().putInt("theme",themeIndex).putFloat("size",fontSize).putBoolean("scroll",scrolling).apply() }
     LaunchedEffect(pageTurn) {preferences.edit().putString("pageTurn",pageTurn).apply()}
     LaunchedEffect(brightness,appearance) {preferences.edit().putFloat("brightness",brightness).putString("appearance",appearance).apply()}
+    var saveError by remember(book.id) { mutableStateOf<String?>(null) }
+    var progressWriteFailed by remember(book.id) { mutableStateOf(false) }
+    fun saveBook(next: Book, operation: String): Boolean {
+        return try {
+            store.update(next)
+            true
+        } catch (error: Exception) {
+            saveError = "$operation：${error.localizedMessage ?: "请检查存储空间后重试"}"
+            false
+        }
+    }
     fun saveLocated(c:Int,p:Float,a:Int) {
         fragment=""
         chapter=c;position=p.coerceIn(0f,1f);anchor=a
         val b=store.current(initial.id)
-        store.update(b.copy(chapter=c,position=position,anchor=a,opened=System.currentTimeMillis()))
+        try {
+            store.update(b.copy(chapter=c,position=position,anchor=a,opened=System.currentTimeMillis()))
+            progressWriteFailed = false
+        } catch (error: Exception) {
+            if (!progressWriteFailed) scope.launch { snackbar.showSnackbar("阅读进度未保存，请检查存储空间") }
+            progressWriteFailed = true
+        }
     }
     val savePosition:(Int,Float)->Unit={c,p ->
         fragment="";saveLocated(c,p,-1);selection=""
@@ -217,7 +234,7 @@ import kotlin.math.roundToInt
         val current = store.current(book.id)
         val existing = current.marks.firstOrNull { it.chapter == chapter && kotlin.math.abs(it.position - position) < .015f }
         val marks = if (existing != null) current.marks - existing else current.marks + Mark(chapter, position, "${chapter + 1} · ${(position * 100).toInt()}%", anchor)
-        store.update(current.copy(marks = marks))
+        saveBook(current.copy(marks = marks), "书签未保存")
     }
     fun openReadingMenu() {
         val current=pagination?.takeIf {it.chapter==chapter && !scrolling}
@@ -241,7 +258,7 @@ import kotlin.math.roundToInt
                         unavailable=(!searching && selectedLayoutChanged) || (!selectedLayoutChanged && localMatch!=null && (!matchingOrdinal || (!searching && activeResultsCurrent && at<0))))
                 }
                 if(selection.isNotBlank()) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center) {
-                    TextButton(onClick={val b=store.current(book.id);store.update(b.copy(notes=b.notes+Note(chapter,selection,start=selectedRange.start,end=selectedRange.end)));selection=""}) { Text("高亮标记") }
+                    TextButton(onClick={val b=store.current(book.id);if (saveBook(b.copy(notes=b.notes+Note(chapter,selection,start=selectedRange.start,end=selectedRange.end)), "高亮未保存")) selection=""}) { Text("高亮标记") }
                     TextButton(onClick={editingNote=null;noteText="";panel=ReaderPanel.AddNote}) { Text("添加笔记") }
                     if(book.format=="PDF") TextButton(onClick={
                         val clipboard=context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -360,12 +377,12 @@ import kotlin.math.roundToInt
                             }
                             ReaderPanel.Bookmarks -> ReaderBookmarks(book.marks,
                                 onNavigate = { mark -> navigate(mark.chapter,mark.position,mark.anchor); panel = null },
-                                onRemove = { mark -> val current = store.current(book.id); store.update(current.copy(marks = current.marks - mark)) })
+                                onRemove = { mark -> val current = store.current(book.id); saveBook(current.copy(marks = current.marks - mark), "书签未移除") })
                             ReaderPanel.Notes -> ReaderNotes(book.notes,publication?.chapters?.map {it.title}.orEmpty(),book.format=="PDF",notesExportBusy,
                                 onExport = {groups,format -> panel=null;keyboard?.hide();onNotesExport(NotesDocument(book.title,book.author,groups),format)},
                                 onNavigate = { note -> navigate(note.chapter,a=note.start); panel = null },
                                 onEdit = { note -> editingNote = note; selection = note.text; selectedRange = SelectedText(note.text, note.start, note.end); noteText = note.note; panel = ReaderPanel.EditNote },
-                                onRemove = { note -> val current = store.current(book.id); store.update(current.copy(notes = current.notes - note)) })
+                                onRemove = { note -> val current = store.current(book.id); saveBook(current.copy(notes = current.notes - note), "笔记未移除") })
                             else -> Unit
                         }
                     }
@@ -387,12 +404,18 @@ import kotlin.math.roundToInt
                             val b=store.current(book.id)
                             val edited=editingNote?.copy(note=noteText)
                             val updated=if(edited!=null) b.notes.map { if(it==editingNote) edited else it } else b.notes+Note(chapter,selection,noteText,selectedRange.start,selectedRange.end)
-                            store.update(b.copy(notes=updated));editingNote=null;noteText="";selection="";panel=null
+                            if (saveBook(b.copy(notes=updated), "笔记未保存")) {
+                                editingNote=null;noteText="";selection="";panel=null
+                            }
                         })
                     }
                 }
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+    saveError?.let { message ->
+        AlertDialog(onDismissRequest = { saveError = null }, text = { Text(message) },
+            confirmButton = { TextButton(onClick = { saveError = null }) { Text("知道了") } })
     }
 }
