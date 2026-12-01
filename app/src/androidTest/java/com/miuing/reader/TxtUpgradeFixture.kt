@@ -28,7 +28,8 @@ class TxtUpgradeFixture {
         root.mkdirs()
         val store=LibraryStore(context,File(root,"library"))
         val layout = InstrumentationRegistry.getArguments().getString("seedLayout", "1")
-        val text = if (layout == "2") "夜色渐深。".repeat(6000) + "第二段正文"
+        val text = if (layout == "3") "河岸的灯亮了。".repeat(1200) + "第二段正文"
+            else if (layout == "2") "夜色渐深。".repeat(6000) + "第二段正文"
             else "第一章 开始\r"+(1..150).joinToString("\r") {"第${it}段，阅读测试正文，验证跨页之后的位置。"}+"\r第二章 继续\r第二段正文"
         val offset=text.indexOf("第二段正文")
         val source=File(root,"upgrade.txt").apply {writeText(text)}
