@@ -157,8 +157,15 @@ class LibraryStore(private val context: Context, private val root: File = File(c
         }
     }
     fun delete(id: String) {
-        val book = books.firstOrNull { it.id == id } ?: return
-        books.removeAll { it.id == id }; persist()
+        val position = books.indexOfFirst { it.id == id }
+        if (position < 0) return
+        val book = books.removeAt(position)
+        try {
+            persist()
+        } catch (error: Exception) {
+            books.add(position, book)
+            throw error
+        }
         File(book.source).parentFile?.deleteRecursively()
     }
     fun addCollection(name: String) {

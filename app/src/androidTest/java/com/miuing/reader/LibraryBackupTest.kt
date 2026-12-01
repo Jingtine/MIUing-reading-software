@@ -128,15 +128,35 @@ class LibraryBackupTest {
         assertTrue(runCatching {LibraryBackup(b).restore(archive(a).inputStream())}.isFailure)
         assertEquals("keep",sentinel.readText());assertTrue(b.books.isEmpty())
     }
+    private fun blockIndexWrite(store: LibraryStore) {
+        val index = File(store.directory, "index.json")
+        assertTrue(index.delete())
+        assertTrue(index.mkdir())
+        File(index,"block").writeText("Force AtomicFile publication failure")
+        if(android.os.Build.VERSION.SDK_INT < 31) {
+            val backup = File(store.directory,"index.json.bak")
+            assertTrue(backup.mkdir())
+            File(backup,"block").writeText("Prevent legacy backup rename")
+        }
+    }
+    @Test fun failedDeleteKeepsBookInPlaceAndAllowsRetry() = fixture {root,store,_ ->
+        val first = add(root,store,"上册")
+        val second = add(root,store,"下册")
+        val contents = File(first.source).readBytes()
+        blockIndexWrite(store)
+        assertTrue(runCatching {store.delete(first.id)}.isFailure)
+        assertEquals(listOf(first,second),store.books.toList())
+        assertArrayEquals(contents, File(first.source).readBytes())
+        File(store.directory,"index.json").deleteRecursively()
+        File(store.directory,"index.json.bak").deleteRecursively()
+        store.delete(first.id)
+        assertFalse(File(first.source).exists())
+        assertEquals(listOf(second),LibraryStore(context,store.directory).books.toList())
+    }
     @Test fun failedIndexCommitRollsBackFilesAndMemory()=fixture {root,a,b ->
         add(root,a);a.addCollection("新藏书");b.addCollection("旧藏书")
         val bytes=archive(a)
-        File(root,"b/index.json").delete();File(root,"b/index.json").mkdir()
-        File(root,"b/index.json/block").writeText("Force AtomicFile publication failure")
-        if(android.os.Build.VERSION.SDK_INT < 31) {
-            File(root,"b/index.json.bak").mkdir()
-            File(root,"b/index.json.bak/block").writeText("Prevent legacy backup rename")
-        }
+        blockIndexWrite(b)
         assertTrue(runCatching {LibraryBackup(b).restore(bytes.inputStream())}.isFailure)
         assertTrue(b.books.isEmpty());assertEquals(listOf("旧藏书"),b.collections.toList())
         assertTrue(File(root,"b").listFiles().orEmpty().filter {it.isDirectory}.all {it.name in setOf("index.json","index.json.bak")})

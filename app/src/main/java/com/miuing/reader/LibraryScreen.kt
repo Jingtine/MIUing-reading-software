@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +41,7 @@ import java.io.File
     var collectionName by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Book?>(null) }
     var delete by remember { mutableStateOf<Book?>(null) }
+    val messageScope = rememberCoroutineScope()
     var assign by remember { mutableStateOf<Book?>(null) }
     var info by remember { mutableStateOf<Book?>(null) }
     val navigate:(String)->Unit = { tab=it; if(it!="书库") filter="全部" }
@@ -158,7 +160,24 @@ import java.io.File
             Text(name)
         } }
     }},confirmButton={TextButton(onClick={assign=null}) { Text("完成") }},dismissButton={TextButton(onClick={assign=null;createCollection=true}) { Text("新建藏书") }}) }
-    delete?.let { b -> AlertDialog(onDismissRequest={delete=null},title={Text("移除“${b.title}”？")},text={Text("删除应用内副本、阅读进度和笔记。原始文件会保留。")},confirmButton={TextButton(onClick={store.delete(b.id);delete=null}) { Text("删除",color=MaterialTheme.colorScheme.error) }},dismissButton={TextButton(onClick={delete=null}) { Text("取消") }}) }
+    delete?.let { book ->
+        AlertDialog(
+            onDismissRequest = { delete = null },
+            title = { Text("移除“${book.title}”？") },
+            text = { Text("删除应用内副本、阅读进度和笔记。原始文件会保留。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        store.delete(book.id)
+                    } catch (error: Exception) {
+                        messageScope.launch { snack.showSnackbar("移除失败：${error.localizedMessage ?: "无法保存书库"}") }
+                    }
+                    delete = null
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }
+        )
+    }
 }
 
 @Composable private fun Action(label:String,icon:ImageVector,action:()->Unit) { TextButton(onClick=action) { Icon(icon,null,Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text(label) } }
