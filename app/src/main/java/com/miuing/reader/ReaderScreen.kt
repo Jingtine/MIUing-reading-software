@@ -28,7 +28,8 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ReaderScreen(initial:Book,store:LibraryStore,
-    onNotesExport:(NotesDocument,NotesFormat)->Unit,notesExportBusy:Boolean,onClose:()->Unit) {
+    onNotesExport:(NotesDocument,NotesFormat)->Unit,notesExportBusy:Boolean,onClose:()->Unit,
+    draft: ReaderDraftState = remember(initial.id) { ReaderDraftState() }) {
     val book=store.books.first { it.id==initial.id }
     var publication by remember(initial.id) { mutableStateOf<Publication?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -48,7 +49,11 @@ import kotlin.math.roundToInt
     var menuPageMap by remember(initial.id) {mutableStateOf<BookPageMap?>(null)}
     var menuLayoutKey by remember(initial.id) {mutableStateOf<String?>(null)}
     var menuProgress by remember(initial.id) {mutableFloatStateOf(initial.position)}
-    var panel by remember { mutableStateOf<ReaderPanel?>(null) }
+    var panel by remember { mutableStateOf<ReaderPanel?>(when {
+        draft.entry == null -> null
+        draft.original != null -> ReaderPanel.EditNote
+        else -> ReaderPanel.AddNote
+    }) }
     var search by rememberSaveable(initial.id) { mutableStateOf("") }
     var searchTarget by rememberSaveable(initial.id) { mutableStateOf("") }
     var searchOrdinal by rememberSaveable(initial.id) {mutableIntStateOf(0)}
@@ -67,8 +72,6 @@ import kotlin.math.roundToInt
     val searchLifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     var selection by remember { mutableStateOf("") }
     var selectedRange by remember { mutableStateOf(SelectedText()) }
-    var editingNote by remember { mutableStateOf<Note?>(null) }
-    var noteText by remember { mutableStateOf("") }
     val context=androidx.compose.ui.platform.LocalContext.current
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val scope=rememberCoroutineScope()
@@ -259,7 +262,10 @@ import kotlin.math.roundToInt
                 }
                 if(selection.isNotBlank()) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center) {
                     TextButton(onClick={val b=store.current(book.id);if (saveBook(b.copy(notes=b.notes+Note(chapter,selection,start=selectedRange.start,end=selectedRange.end)), "高亮未保存")) selection=""}) { Text("高亮标记") }
-                    TextButton(onClick={editingNote=null;noteText="";panel=ReaderPanel.AddNote}) { Text("添加笔记") }
+                    TextButton(onClick={
+                        draft.start(Note(chapter,selection,start=selectedRange.start,end=selectedRange.end),editing=false)
+                        panel=ReaderPanel.AddNote
+                    }) { Text("添加笔记") }
                     if(book.format=="PDF") TextButton(onClick={
                         val clipboard=context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText(book.title,selection));selection=""
@@ -359,7 +365,7 @@ import kotlin.math.roundToInt
             rememberModalBottomSheetState(skipPartiallyExpanded=title==ReaderPanel.Notes)
         }
         ModalBottomSheet(onDismissRequest={
-            if(panel?.editsNote == true) {selection="";selectedRange=SelectedText();editingNote=null;noteText=""}
+            if(panel?.editsNote == true) {selection="";selectedRange=SelectedText();draft.clear()}
             panel=null
         },sheetState=panelState,containerColor=theme.paper,contentColor=theme.ink) {
             ReadingSystemBars((LocalView.current.parent as? DialogWindowProvider)?.window,theme.paper)
@@ -381,7 +387,7 @@ import kotlin.math.roundToInt
                             ReaderPanel.Notes -> ReaderNotes(book.notes,publication?.chapters?.map {it.title}.orEmpty(),book.format=="PDF",notesExportBusy,
                                 onExport = {groups,format -> panel=null;keyboard?.hide();onNotesExport(NotesDocument(book.title,book.author,groups),format)},
                                 onNavigate = { note -> navigate(note.chapter,a=note.start); panel = null },
-                                onEdit = { note -> editingNote = note; selection = note.text; selectedRange = SelectedText(note.text, note.start, note.end); noteText = note.note; panel = ReaderPanel.EditNote },
+                                onEdit = { note -> draft.start(note,editing=true); panel = ReaderPanel.EditNote },
                                 onRemove = { note -> val current = store.current(book.id); saveBook(current.copy(notes = current.notes - note), "笔记未移除") })
                             else -> Unit
                         }
@@ -400,12 +406,12 @@ import kotlin.math.roundToInt
                         onPdfHit = { hit -> keyboard?.hide(); savePosition(hit.page, 0f); pdfHit = hit; jump++; panel = null })
                     ReaderPanel.GoToPage -> ReaderPageJump(pdfService?.pageCount) { page -> keyboard?.hide(); savePosition(page, 0f); jump++; panel = null }
                     ReaderPanel.AddNote,ReaderPanel.EditNote -> {
-                        ReaderNoteEditor(selection, noteText, { noteText = it }, onSave = {
+                        val entry = draft.entry ?: return@Column
+                        ReaderNoteEditor(entry.text, entry.note, { draft.entry = entry.copy(note=it) }, onSave = {
                             val b=store.current(book.id)
-                            val edited=editingNote?.copy(note=noteText)
-                            val updated=if(edited!=null) b.notes.map { if(it==editingNote) edited else it } else b.notes+Note(chapter,selection,noteText,selectedRange.start,selectedRange.end)
+                            val updated=if(draft.original!=null) b.notes.map { if(it==draft.original) entry else it } else b.notes+entry
                             if (saveBook(b.copy(notes=updated), "笔记未保存")) {
-                                editingNote=null;noteText="";selection="";panel=null
+                                draft.clear();selection="";panel=null
                             }
                         })
                     }

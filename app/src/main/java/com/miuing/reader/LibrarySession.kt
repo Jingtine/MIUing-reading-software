@@ -10,9 +10,20 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
+internal class ReaderDraftState {
+    var entry by mutableStateOf<Note?>(null)
+    var original by mutableStateOf<Note?>(null)
+    fun start(note: Note, editing: Boolean) {
+        original = if (editing) note else null
+        entry = note
+    }
+    fun clear() { entry = null; original = null }
+}
+
 /** Activity-independent lifetime; every import uses the same store and serial worker. */
 internal class LibrarySession(application:Application,private val state:SavedStateHandle):AndroidViewModel(application) {
     val store=LibraryStore(application)
+    val draft = ReaderDraftState()
     var reading by mutableStateOf(state.get<String>("reading"));private set
     var importing by mutableStateOf(false);private set
     var backupBusy by mutableStateOf(false)
@@ -57,7 +68,8 @@ internal class LibrarySession(application:Application,private val state:SavedSta
     fun open(book:Book) {
         val current=store.current(book.id)
         store.update(current.copy(opened=System.currentTimeMillis()))
+        if (reading != book.id) draft.clear()
         reading=book.id;state["reading"]=book.id
     }
-    fun close() {reading=null;state["reading"]=null}
+    fun close() {draft.clear();reading=null;state["reading"]=null}
 }

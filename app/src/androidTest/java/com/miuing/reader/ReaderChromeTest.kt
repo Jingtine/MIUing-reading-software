@@ -233,6 +233,35 @@ class ReaderChromeTest {
         await(scenario,"!!document.getElementById('chapter1') && !!window.miuingConfig")
     }
 
+    @Test fun noteDraftRetainsPassageWhenReaderIsRecreated() = reader { scenario, _, book ->
+        js(scenario, "(()=>{const p=document.querySelector('#miuing-content p'),r=document.createRange();r.setStart(p.firstChild,0);r.setEnd(p.firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event('selectionchange'))})()")
+        text("添加笔记").click()
+        fun editor() = device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)!!
+        editor().text = "draft one"
+        try {
+            device.setOrientationLeft()
+            assertTrue(device.displayWidth > device.displayHeight)
+            assertEquals("draft one",editor().text)
+        } finally {
+            device.setOrientationNatural()
+            device.unfreezeRotation()
+        }
+        assertEquals("draft one",editor().text)
+        text("完成").click()
+        val original = storedBook(book.id).notes.single()
+        assertEquals("第0段",original.text)
+        assertEquals(3,original.end-original.start)
+        assertTrue(original.start >= 0)
+        action("阅读菜单").click()
+        action("高亮标记和笔记").click()
+        text("编辑").click()
+        editor().text = "draft two"
+        scenario.recreate()
+        assertEquals("draft two", editor().text)
+        text("完成").click()
+        assertEquals(original.copy(note="draft two"),storedBook(book.id).notes.single())
+    }
+
     @Test fun statusTextHasReadableContrastInEveryTheme() {
         val palettes=ReadingThemes+ReadingThemes.indices.map { readingTheme(it,"dark",false) }
         for(theme in palettes) {

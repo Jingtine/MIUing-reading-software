@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     if(active != null) key(active.id) {ReaderScreen(active,store,
                         onNotesExport={document,format -> noteExports.begin(document,format)?.let {intent ->
                             try {notePicker.launch(intent)} catch(e:Exception) {noteExports.complete(null);session.notify("无法打开保存位置，请重试")}
-                        }}, notesExportBusy=noteExports.busy) {session.close()}}
+                        }}, notesExportBusy=noteExports.busy, onClose=session::close, draft=session.draft)}
                     else libraryState.SaveableStateProvider("library") {LibraryScreen(store, importing, snack,
                         onImport={picker.launch(arrayOf("*/*"))},
                         onOpen={if(!importing) session.open(it)},
