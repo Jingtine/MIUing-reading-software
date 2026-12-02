@@ -167,6 +167,7 @@ class LibraryStore(private val context: Context, private val root: File = File(c
             throw error
         }
         File(book.source).parentFile?.deleteRecursively()
+        context.getSharedPreferences("reader-note-drafts",0).edit().remove(id).apply()
     }
     fun addCollection(name: String) {
         val trimmed = name.trim()

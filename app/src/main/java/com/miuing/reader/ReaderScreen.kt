@@ -407,7 +407,7 @@ import kotlin.math.roundToInt
                     ReaderPanel.GoToPage -> ReaderPageJump(pdfService?.pageCount) { page -> keyboard?.hide(); savePosition(page, 0f); jump++; panel = null }
                     ReaderPanel.AddNote,ReaderPanel.EditNote -> {
                         val entry = draft.entry ?: return@Column
-                        ReaderNoteEditor(entry.text, entry.note, { draft.entry = entry.copy(note=it) }, onSave = {
+                        ReaderNoteEditor(entry.text, entry.note, draft::changeText, onSave = {
                             val b=store.current(book.id)
                             val updated=if(draft.original!=null) b.notes.map { if(it==draft.original) entry else it } else b.notes+entry
                             if (saveBook(b.copy(notes=updated), "笔记未保存")) {
