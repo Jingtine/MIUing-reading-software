@@ -69,10 +69,26 @@ class TxtUpgradeFixture {
         LibraryBackup(newRestored).restore(bytes.inputStream())
         checkStore(newRestored)
     }
-    @Test fun verifyReader() {
+    @Test fun verifyReader() = verifyReaderLocations(File(root,"library"))
+
+    @Test fun verifyReaderFromBackup() {
+        val directory = File(root, "reader-restored-" + System.nanoTime())
+        try {
+            val restored = LibraryStore(context, directory)
+            val result = runBlocking {
+                File(root,"old-backup.zip").inputStream().use { LibraryBackup(restored).restore(it) }
+            }
+            assertEquals(RestoreResult(1, 0), result)
+            verifyReaderLocations(directory)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun verifyReaderLocations(directory: File) {
         val instrument=InstrumentationRegistry.getInstrumentation()
         val device=UiDevice.getInstance(instrument)
-        val store=LibraryStore(context,File(root,"library"))
+        val store=LibraryStore(context,directory)
         val book=store.books.single()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var decor:View
@@ -100,13 +116,20 @@ class TxtUpgradeFixture {
                 fail("Saved highlight is not visible at the original passage")
             }
             awaitVisible()
-            js("window.miuingJumpAnchor(0)")
-            val deadline=System.currentTimeMillis()+10000
-            while(visible() && System.currentTimeMillis()<deadline) Thread.sleep(50)
-            assertFalse("Fixture must leave the target page before bookmark navigation",visible())
+            fun leaveTargetPage() {
+                js("window.miuingJumpAnchor(0)")
+                val deadline=System.currentTimeMillis()+10000
+                while(visible() && System.currentTimeMillis()<deadline) Thread.sleep(50)
+                assertFalse("Fixture must leave the target before navigation",visible())
+            }
+            leaveTargetPage()
             device.readerAction("目录与书签").click()
             device.wait(Until.findObject(By.text("书签")),5000)!!.click()
             device.wait(Until.findObject(By.text("升级书签")),5000)!!.click()
+            awaitVisible()
+            leaveTargetPage()
+            device.readerAction("高亮标记和笔记").click()
+            device.wait(Until.findObject(By.text("前往原文")),5000)!!.click()
             awaitVisible()
         }
     }
