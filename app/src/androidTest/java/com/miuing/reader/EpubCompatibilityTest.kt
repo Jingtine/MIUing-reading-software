@@ -1,6 +1,8 @@
 package com.miuing.reader
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +68,10 @@ class EpubCompatibilityTest {
             var task = 0
             h.scenario.onActivity { task = it.taskId }
             val shell = "dumpsys activity service SystemUIService WMShell splitscreen"
+            val expectedSize = h.js("window.miuingConfig.fontSize").toInt() + 1
+            fun assertFontSize() = h.await {
+                h.js("window.miuingConfig?.fontSize === $expectedSize && window.miuingPageMetrics() !== null") == "true"
+            }
             try {
                 device.setOrientationLeft()
                 assertPassage()
@@ -76,8 +82,11 @@ class EpubCompatibilityTest {
                     split
                 }
                 assertPassage()
-                h.js("window.miuingConfigure(Object.assign({},window.miuingConfig,{fontSize:window.miuingConfig.fontSize+5}))")
-                h.await { h.js("window.miuingPageMetrics()!==null") == "true" }
+                device.openReaderThemes()
+                device.readerAction("增大字号").click()
+                assertFontSize()
+                device.readerAction("关闭主题与设置").click()
+                assertTrue(device.wait(Until.gone(By.desc("关闭主题与设置")), 5000))
                 assertPassage()
                 val width = h.js("innerWidth").toInt()
                 val bounds = android.graphics.Rect()
@@ -90,6 +99,9 @@ class EpubCompatibilityTest {
                 device.executeShellCommand("$shell exitSplitScreen $task")
                 device.setOrientationNatural()
             }
+            h.reopen()
+            assertFontSize()
+            assertPassage()
         }
     }
 }
