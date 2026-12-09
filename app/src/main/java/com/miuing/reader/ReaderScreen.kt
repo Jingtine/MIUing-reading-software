@@ -409,9 +409,16 @@ import kotlin.math.roundToInt
                         val entry = draft.entry ?: return@Column
                         ReaderNoteEditor(entry.text, entry.note, draft::changeText, onSave = {
                             val b=store.current(book.id)
-                            val updated=if(draft.original!=null) b.notes.map { if(it==draft.original) entry else it } else b.notes+entry
+                            val original = draft.original
+                            val conflict = original != null && original !in b.notes && entry !in b.notes
+                            val updated = when {
+                                original != null && original in b.notes -> b.notes.map { if (it == original) entry else it }
+                                entry in b.notes -> b.notes
+                                else -> b.notes + entry
+                            }
                             if (saveBook(b.copy(notes=updated), "笔记未保存")) {
                                 draft.clear();selection="";panel=null
+                                if (conflict) scope.launch { snackbar.showSnackbar("原笔记已更改或移除，草稿已另存为新笔记") }
                             }
                         })
                     }

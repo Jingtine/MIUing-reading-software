@@ -43,6 +43,27 @@ class DraftProcessFixture {
         }
     }
 
+    @Test fun changedOriginalKeepsBothVersions() = verifyConflict("另一版本")
+    @Test fun alreadySavedDraftIsNotDuplicated() = verifyConflict("restored draft")
+
+    private fun verifyConflict(currentText: String) = runBlocking {
+        seed()
+        val store = LibraryStore(context)
+        val book = store.books.single { it.title == title }
+        val changed = excerpt.copy(note = currentText)
+        try {
+            store.update(book.copy(notes = listOf(changed)))
+            ActivityScenario.launch(MainActivity::class.java).use {
+                click(title)
+                assertEquals("restored draft", editor().text)
+                click("完成")
+                assertTrue(device.wait(Until.gone(By.clazz("android.widget.EditText")), 5000))
+                assertEquals(listOf(changed, excerpt.copy(note = "restored draft")).distinct(),
+                    LibraryStore(context).current(book.id).notes)
+            }
+        } finally { LibraryStore(context).delete(book.id) }
+    }
+
     @Test fun verify() {
         val store = LibraryStore(context)
         val fixtureTitle = title
